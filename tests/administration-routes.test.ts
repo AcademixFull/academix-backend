@@ -40,6 +40,7 @@ const app = createApp();
 const id = "22222222-2222-4222-8222-222222222222";
 const admin = { id, fullName: "Admin", email: "admin@example.com", role: "admin" as const };
 const instructor = { ...admin, role: "instructor" as const };
+const moderator = { ...admin, role: "moderator" as const };
 
 describe("rutas administrativas e instructor", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -56,6 +57,24 @@ describe("rutas administrativas e instructor", () => {
       .set("Authorization", "Bearer token");
     expect(response.status).toBe(403);
     expect(response.body.error.code).toBe("ROLE_FORBIDDEN");
+  });
+
+  it.each([moderator, admin])("permite publicar desde moderación al rol $role", async (user) => {
+    vi.mocked(authService.verifyAccessToken).mockResolvedValue(user);
+    vi.mocked(administrationService.publishCourse).mockResolvedValue({ status: "published" } as never);
+    const response = await request(app).post(`/api/v1/moderation/courses/${id}/publish`)
+      .set("Authorization", "Bearer token");
+    expect(response.status).toBe(200);
+    expect(response.body.data.status).toBe("published");
+    expect(administrationService.publishCourse).toHaveBeenCalledWith(id, user.id);
+  });
+
+  it("impide que un instructor publique desde moderación", async () => {
+    vi.mocked(authService.verifyAccessToken).mockResolvedValue(instructor);
+    const response = await request(app).post(`/api/v1/moderation/courses/${id}/publish`)
+      .set("Authorization", "Bearer token");
+    expect(response.status).toBe(403);
+    expect(administrationService.publishCourse).not.toHaveBeenCalled();
   });
 
   it("lista usuarios para un administrador", async () => {

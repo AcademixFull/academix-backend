@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { publishCourse } from "../controllers/administration.controller";
 import {
   getModerationCourse,
   listModerationCourses,
@@ -12,6 +13,7 @@ const router = Router();
 router.use(requireAuth);
 router.get("/courses", requireRole("moderator", "admin"), listModerationCourses);
 router.get("/courses/:courseId", requireRole("moderator", "admin"), getModerationCourse);
+router.post("/courses/:courseId/publish", requireRole("moderator", "admin"), publishCourse);
 router.post("/courses/:courseId/takedown", requireRole("moderator", "admin"), takeDownCourse);
 router.post("/courses/:courseId/restore", requireRole("moderator", "admin"), restoreModeratedCourse);
 

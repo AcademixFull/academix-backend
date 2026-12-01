@@ -50,7 +50,6 @@ function repository(overrides: Partial<AdministrationRepository> = {}): Administ
     assignPrincipalInstructor: vi.fn().mockResolvedValue(undefined),
     assignCourseCreator: vi.fn().mockResolvedValue(undefined),
     isInstructorAssigned: vi.fn().mockResolvedValue(true),
-    courseContentStats: vi.fn().mockResolvedValue({ modules: 1, lessons: 1 }),
     transitionCourse: vi.fn().mockResolvedValue({ ...course, status: "review" }),
     ...overrides,
   };
@@ -177,16 +176,37 @@ describe("servicio administrativo", () => {
     expect(repo.transitionCourse).toHaveBeenCalledWith(course.id, "draft", "review", expect.any(String));
   });
 
-  it("requiere portada y video al enviar y publicar", async () => {
-    const repo = repository({ findCourse: vi.fn()
-      .mockResolvedValueOnce({ ...course, mediaReady: false })
-      .mockResolvedValueOnce({ ...course, status: "review", mediaReady: false }) });
+  it("permite enviar un borrador sin portada ni video", async () => {
+    const repo = repository({ findCourse: vi.fn().mockResolvedValue({ ...course, mediaReady: false }) });
     const service = createAdministrationService(repo);
     await expect(service.submitCourse(course.id, course.instructor!.id, "instructor"))
-      .rejects.toMatchObject({ status: 422, code: "COURSE_MEDIA_REQUIRED" });
-    await expect(service.publishCourse(course.id, course.instructor!.id))
-      .rejects.toMatchObject({ status: 422, code: "COURSE_MEDIA_REQUIRED" });
-    expect(repo.transitionCourse).not.toHaveBeenCalled();
+      .resolves.toMatchObject({ status: "review" });
+  });
+
+  it.each(["draft", "review"] as const)("publica desde %s con instructor y precio", async (status) => {
+    const minimal = { ...course, status, mediaReady: false, shortDescription: "", description: "", learningOutcomes: [] };
+    const repo = repository({
+      findCourse: vi.fn().mockResolvedValue(minimal),
+      transitionCourse: vi.fn().mockResolvedValue({ ...minimal, status: "published" }),
+    });
+    const notifier = { coursePublished: vi.fn().mockResolvedValue(undefined) };
+    await expect(createAdministrationService(repo, notifier).publishCourse(course.id, "staff-id"))
+      .resolves.toMatchObject({ status: "published" });
+    expect(repo.transitionCourse).toHaveBeenCalledWith(course.id, status, "published", "staff-id");
+    expect(notifier.coursePublished).toHaveBeenCalledWith(course.id, course.title);
+  });
+
+  it("exige precio positivo solo para cursos independientes", async () => {
+    const draft = { ...course, price: 0 };
+    const repo = repository({
+      findCourse: vi.fn().mockResolvedValueOnce(draft).mockResolvedValueOnce({ ...draft, organization: { id: "org" } }),
+      transitionCourse: vi.fn().mockResolvedValue({ ...draft, status: "published" }),
+    });
+    const notifier = { coursePublished: vi.fn().mockResolvedValue(undefined) };
+    const service = createAdministrationService(repo, notifier);
+    await expect(service.publishCourse(course.id, "admin-id")).rejects.toMatchObject({ code: "COURSE_PRICE_REQUIRED" });
+    await expect(service.publishCourse(course.id, "admin-id")).resolves.toMatchObject({ status: "published" });
+    expect(repo.transitionCourse).toHaveBeenCalledTimes(1);
   });
 
   it("rechaza publicar un curso incompleto", async () => {
