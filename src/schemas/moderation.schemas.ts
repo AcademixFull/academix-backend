@@ -16,7 +16,7 @@ export const moderateCourseSchema = z
 
 export const moderationCourseListQuerySchema = z.object({
   search: z.string().trim().min(1).max(100).optional(),
-  status: z.enum(["review", "published", "moderated"]).optional(),
+  status: z.enum(["draft", "review", "published", "moderated"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

@@ -50,9 +50,10 @@ describe("rutas de moderación", () => {
       pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
     });
     const response = await request(app)
-      .get("/api/v1/moderation/courses")
+      .get("/api/v1/moderation/courses?status=draft")
       .set("Authorization", "Bearer token");
     expect(response.status).toBe(200);
+    expect(moderationService.listCourses).toHaveBeenCalledWith({ status: "draft", page: 1, limit: 20 });
   });
 
   it("rechaza a un instructor sin rol de moderador", async () => {
